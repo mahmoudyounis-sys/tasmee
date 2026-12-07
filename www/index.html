@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d6b57">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>تسميع القرآن</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap">
+<style>
+/* VOICE: هادئ ووقور، أداة حفظ يومية بلا زخرفة زائدة
+   IDEA: صفحة مصحف يُعلَّم عليها بالقلم أثناء التسميع
+   PICTURE: نص الآيات نفسه، كل كلمة تتلوّن لحظة نطقها
+   COLOUR and TYPE: ورق عاجي، حبر داكن، أخضر مصحفي للصواب، أحمر للخطأ، ذهبي للفواصل؛ Amiri Quran للنص و IBM Plex Sans Arabic للواجهة
+   LAYOUT: اختيار المقطع أعلى، الصفحة في الوسط، شريط الميكروفون ثابت أسفل الشاشة */
+:root{color-scheme:light dark;--bg:light-dark(#f6f1e6,#14120f);--paper:light-dark(#fffdf7,#1d1a16);--ink:light-dark(#1f1b16,#efe8da);--mute:light-dark(#6f665a,#a59c8d);--line:light-dark(#e3d9c4,#3a342b);--green:light-dark(#0d6b57,#4cc3a2);--red:light-dark(#b3261e,#ff8a80);--amber:light-dark(#a0670a,#f2b84b);--gold:light-dark(#b08a3e,#c9a45a);--soft:light-dark(#e7f2ee,#1d2e29)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.wrap{max-width:860px;margin:0 auto;padding:0 max(4vw,14px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:22px 0 8px}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.1;margin:0 0 4px;font-weight:700}
+.sub{color:var(--mute);margin:0 0 16px}
+.pick{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:end}
+.pick label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.pick select,.pick input{height:46px;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:0 10px}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.chip{min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--paper)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.note{font-size:13px;color:var(--amber);margin:8px 0 0;min-height:1em}
+@media(max-width:600px){.pick{grid-template-columns:1fr 1fr}.pick label:first-child{grid-column:1/-1}}
+</style>
+<header class="wrap" style="padding-top:max(22px,env(safe-area-inset-top))">
+  <h1>تسميع القرآن</h1>
+  <p class="sub">اختر المقطع، اضغط الميكروفون، واقرأ من حفظك. كل كلمة تتعلّم عليها وانت بتقرأ.</p>
+  <div class="pick">
+    <label>السورة<select id="sura" disabled><option>جارٍ تحميل المصحف…</option></select></label>
+    <label>من آية<input id="from" type="number" inputmode="numeric" min="1" value="1"></label>
+    <label>إلى آية<input id="to" type="number" inputmode="numeric" min="1" value="7"></label>
+  </div>
+  <div class="opts">
+    <button class="chip" id="hide" aria-pressed="true">إخفاء النص (اختبار حفظ)</button>
+    <button class="chip" id="hint">تلميح: الكلمة التالية</button>
+    <button class="chip" id="beep" aria-pressed="true">تنبيه صوتي عند الخطأ</button>
+    <button class="chip" id="strict" aria-pressed="true">مقارنة صارمة</button>
+    <button class="chip" id="reset">إعادة من البداية</button>
+  </div>
+  <p class="note" id="note"></p>
+</header>
+
+<style>
+.page{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,4vw,40px);margin:10px 0 18px;box-shadow:0 1px 0 var(--line),0 18px 40px -28px rgba(60,40,10,.35);position:relative}
+.page::before{content:"";position:absolute;inset:8px;border:1px solid var(--gold);border-radius:12px;opacity:.35;pointer-events:none}
+.bsm{text-align:center;font-family:"Amiri Quran",serif;font-size:clamp(22px,4vw,28px);margin:0 0 14px;color:var(--mute)}
+.mushaf{font-family:"Amiri Quran","Amiri",serif;font-size:clamp(23px,4.6vw,31px);line-height:2.35;text-align:justify;text-align-last:center;word-spacing:2px}
+.w{border-radius:6px;padding:0 2px;transition:background .25s,color .25s}
+.w.ok{color:var(--green)}
+.w.bad{color:var(--red);text-decoration:underline wavy var(--red);text-underline-offset:10px}
+.w.skip{color:var(--amber);text-decoration:underline dashed var(--amber);text-underline-offset:10px}
+.w.next{background:var(--soft)}
+.hid .w.pend{color:transparent;background:repeating-linear-gradient(90deg,var(--line) 0 70%,transparent 70% 100%) 0 62%/100% 3px no-repeat;user-select:none}
+.hid .w.pend.next{background-color:var(--soft)}
+.w.hinted{color:var(--mute)!important;background:none!important}
+.end{color:var(--gold);font-size:.8em;white-space:nowrap;margin:0 3px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin:-6px 0 18px}
+.legend b{font-weight:600}.lg-ok{color:var(--green)}.lg-bad{color:var(--red)}.lg-skip{color:var(--amber)}
+.loading{color:var(--mute);font-family:inherit;font-size:16px;text-align:center}
+</style>
+<main class="wrap">
+  <section class="page" id="page"><div class="mushaf loading" id="mushaf">جارٍ تحميل نص المصحف… <span id="prog"></span></div></section>
+  <div class="legend"><span><b class="lg-ok">أخضر</b> صحيح</span><span><b class="lg-bad">أحمر</b> قرأتها غلط</span><span><b class="lg-skip">برتقالي</b> سقطت منك</span></div>
+
+<style>
+.res{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin:0 0 18px}
+.res h2{font-size:20px;margin:0 0 10px}
+.big{display:flex;flex-wrap:wrap;gap:18px;align-items:baseline;margin-bottom:10px}
+.big strong{font-size:clamp(34px,7vw,48px);line-height:1;color:var(--green)}
+.big span{color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:start;padding:8px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;font-size:13px}
+td.q{font-family:"Amiri Quran",serif;font-size:20px}
+.hist{list-style:none;padding:0;margin:0;font-size:14px;color:var(--mute)}
+.hist li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.hist li span:last-child{white-space:nowrap}
+details{margin:0 0 18px}summary{cursor:pointer;color:var(--mute);min-height:44px;display:flex;align-items:center}
+textarea{width:100%;min-height:90px;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:10px}
+.src{font-size:13px;color:var(--mute);margin:0 0 140px}
+.src a{color:inherit}
+</style>
+  <section class="res" id="res" hidden></section>
+  <section class="res" id="histBox" hidden><h2>آخر جلسات التسميع</h2><ul class="hist" id="hist"></ul></section>
+  <details id="typeBox"><summary>مفيش ميكروفون؟ اكتب اللي قرأته للتجربة</summary><textarea id="typed" placeholder="اكتب الآيات من حفظك هنا…"></textarea></details>
+  <p class="src">نص المصحف بالرسم العثماني من موسوعة القرآن الكريم (quranenc.com) عبر حزمة quran-json. التعرّف على الصوت من جوجل عام وليس مدرّبًا على التلاوة، فقد يخطئ في كلمات صحيحة، ولا يكشف أخطاء التشكيل أو أحكام التجويد.</p>
+</main>
+
+<style>
+.toast{position:fixed;inset-inline:max(4vw,14px);bottom:calc(96px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;background:var(--red);color:#fff;border-radius:14px;padding:10px 16px;font-size:16px;font-weight:600;box-shadow:0 10px 30px -10px rgba(0,0,0,.5);opacity:0;transform:translateY(12px);transition:opacity .12s,transform .12s;pointer-events:none;z-index:5}
+.toast.show{opacity:1;transform:none}
+.toast .q{font-family:"Amiri Quran",serif;font-size:24px;font-weight:400}
+.toast.skip{background:var(--amber)}
+body.flash .bar{box-shadow:inset 0 4px 0 var(--red)}
+.w.alert{animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+.bar{position:fixed;inset-inline:0;bottom:0;background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}
+.bar .wrap{display:flex;align-items:center;gap:14px}
+.mic{flex:none;width:64px;height:64px;border-radius:50%;border:0;background:var(--green);color:#fff;display:grid;place-items:center;box-shadow:0 6px 18px -6px var(--green)}
+.mic svg{width:28px;height:28px}
+.mic.on{background:var(--red);box-shadow:0 0 0 0 var(--red);animation:pulse 1.4s infinite}
+.mic:disabled{background:var(--mute);box-shadow:none;cursor:not-allowed}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--red) 55%,transparent)}100%{box-shadow:0 0 0 18px transparent}}
+.st{flex:1;display:grid;gap:2px}
+.st b{font-size:15px}
+.live{font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl}
+.score{flex:none;display:flex;gap:12px;font-size:14px;white-space:nowrap}
+.score i{font-style:normal;font-weight:700;font-size:18px;display:block;text-align:center}
+@media(max-width:600px){.score{gap:8px;font-size:12px}.mic{width:58px;height:58px}}
+</style>
+<div class="toast" id="toast" role="alert"></div>
+<div class="bar">
+  <div class="wrap">
+    <button class="mic" id="mic" disabled aria-label="ابدأ التسميع"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z"/></svg></button>
+    <div class="st"><b id="stat">جارٍ التجهيز…</b><div class="live" id="live"></div></div>
+    <div class="score"><span class="lg-ok"><i id="cOk">0</i>صح</span><span class="lg-bad"><i id="cBad">0</i>غلط</span><span class="lg-skip"><i id="cSkip">0</i>ناقص</span></div>
+  </div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const AR='٠١٢٣٤٥٦٧٨٩',num=n=>String(n).replace(/\d/g,d=>AR[d]);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const MAXW=900;
+let strict=store.get('tasmee-strict',true),lastEnd=0,beepOn=store.get('tasmee-beep',true),actx=null,alerted=new Set(),pendingAlert=new Map(),toastT=0,useLang=true,done=false,Q=null,words=[],state=[],said=[],hints=new Set(),finalText='',partial='',dict=null,listening=false,hidden=store.get('tasmee-hide',true),sel=store.get('tasmee-sel',{s:0,f:1,t:7});
+
+// --- تطبيع النص للمقارنة: حذف التشكيل وعلامات الوقف وتوحيد الهمزات وحذف الألف لأن الرسم العثماني يكتبها بشكل مختلف
+function norm(w){return w.replace(/وٰ/g,'').replace(/[ۦۧ]/g,'ي').replace(/[ؐ-ًؚ-ٰٟۖ-ۭـ]/g,'').replace(/[ٱأإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/ء/g,'').replace(/(?!^)ا/g,'').replace(/[^ء-ي]/g,'')}
+function lev(a,b){if(a===b)return 0;const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,i)=>i),c=new Array(n+1);for(let i=1;i<=m;i++){c[0]=i;for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));[p,c]=[c,p]}return p[n]}
+const sk=w=>w[0]+w.slice(1).replace(/ه$/,'ت').replace(/[وي]/g,'');
+function same(a,b){if(!a||!b)return false;if(a===b)return true;if(a[0]!==b[0])return false;if(strict)return a.length>1&&sk(a)===sk(b)&&sk(a).length>1;const M=Math.max(a.length,b.length);if(M<=3)return false;return 1-lev(a,b)/M>=0.7}
+
+// --- محاذاة ما قيل مع نص الآيات (برمجة ديناميكية على مستوى الكلمات)
+function align(E,S){
+  const n=E.length,m=S.length,W=m+1,INS=1,SKP=0.7;
+  const dp=new Float32Array((n+1)*W),bk=new Uint8Array((n+1)*W);
+  for(let j=1;j<=m;j++){dp[j]=j*INS;bk[j]=3}
+  for(let i=1;i<=n;i++){dp[i*W]=i*SKP;bk[i*W]=2;
+    for(let j=1;j<=m;j++){
+      const k=i*W+j,ok=same(E[i-1],S[j-1]);
+      let best=dp[k-W-1]+(ok?0:1),b=ok?0:1;
+      let v=dp[k-W]+SKP;if(v<best){best=v;b=2}
+      v=dp[k-1]+INS;if(v<best){best=v;b=3}
+      if(j>1&&same(E[i-1],S[j-2]+S[j-1].replace(/^ا/,''))){v=dp[k-W-2];if(v<best){best=v;b=4}}
+      if(i>1&&same(E[i-2]+E[i-1].replace(/^ا/,''),S[j-1])){v=dp[k-2*W-1];if(v<best){best=v;b=5}}
+      dp[k]=best;bk[k]=b}}
+  // نهاية التلاوة: آخر كلمة وصلها القارئ، وما بعدها لم يُقرأ بعد
+  let end=0,bc=Infinity;for(let i=0;i<=n;i++){const v=dp[i*W+m];if(v<=bc){bc=v;end=i}}
+  const st=new Array(n).fill('pend'),sd=new Array(n).fill('');
+  let i=end,j=m;
+  while(i>0||j>0){const b=bk[i*W+j];
+    if(b===0){st[i-1]='ok';sd[i-1]=S[j-1];i--;j--}
+    else if(b===1){st[i-1]='bad';sd[i-1]=S[j-1];i--;j--}
+    else if(b===2){st[i-1]='skip';i--}
+    else if(b===3){j--}
+    else if(b===4){st[i-1]='ok';i--;j-=2}
+    else{st[i-1]='ok';st[i-2]='ok';i-=2;j--}}
+  return{st,sd,end}}
+
+// --- بناء الصفحة
+function build(){
+  const s=Q[sel.s],vs=s[1];
+  sel.f=Math.max(1,Math.min(sel.f|0||1,vs.length));sel.t=Math.max(sel.f,Math.min(sel.t|0||sel.f,vs.length));
+  words=[];let html='',note='';
+  for(let a=sel.f;a<=sel.t;a++){
+    const toks=vs[a-1].split(/\s+/).filter(Boolean);let cnt=0;
+    for(const t of toks){const n=norm(t);
+      if(!n){html+=`<span class="end">${esc(t)}</span> `;continue}
+      if(words.length>=MAXW){note=`المقطع طويل، تم الاكتفاء بالآيات حتى ${num(a-1)} لتبقى المتابعة سريعة.`;break}
+      words.push({t,n,a});html+=`<span class="w pend" id="w${words.length-1}">${esc(t)}</span> `;cnt++}
+    if(note){sel.t=a-1;break}
+    html+=`<span class="end">﴿${num(a)}﴾</span> `}
+  $('to').value=sel.t;$('from').value=sel.f;$('from').max=$('to').max=vs.length;
+  const bsm=sel.f===1&&sel.s!==0&&sel.s!==8?`<p class="bsm">${esc(Q[0][1][0])}</p>`:'';
+  $('page').innerHTML=bsm+`<div class="mushaf${hidden?' hid':''}" id="mushaf">${html}</div>`;
+  $('note').textContent=note;store.set('tasmee-sel',sel);
+  resetRun()}
+function resetRun(){
+  if(listening&&dict)dict.stop().catch(()=>{});
+  alerted=new Set();pendingAlert.forEach(t=>clearTimeout(t));pendingAlert=new Map();done=false;finalText='';partial='';hints=new Set();$('typed').value='';$('res').hidden=true;$('live').textContent='';
+  state=words.map(()=>'pend');said=words.map(()=>'');paint();
+  $('stat').textContent=dict?'اضغط الميكروفون وابدأ القراءة':(dict===null?'الميكروفون غير متاح هنا':'جارٍ تجهيز الميكروفون…')}
+function paint(){
+  let next=state.indexOf('pend'),ok=0,bad=0,skip=0;
+  for(let i=0;i<words.length;i++){const el=$('w'+i);if(!el)continue;const s=state[i];
+    el.className='w '+s+(i===next?' next':'')+(hints.has(i)&&s==='pend'?' hinted':'');
+    el.title=s==='bad'&&said[i]?'قرأتها: '+said[i]:'';
+    if(s==='ok')ok++;else if(s==='bad')bad++;else if(s==='skip')skip++}
+  $('cOk').textContent=num(ok);$('cBad').textContent=num(bad);$('cSkip').textContent=num(skip);
+  return next}
+let raf=0;
+function update(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;
+  const pw=partial.trim().split(/\s+/);
+  const S=(finalText+' '+pw.join(' ')+' '+$('typed').value).split(/\s+/).map(norm).filter(Boolean);
+  const r=align(words.map(w=>w.n),S);
+  const raw=(finalText+' '+partial+' '+$('typed').value).split(/\s+/).filter(Boolean);
+  lastEnd=r.end;state=r.st;said=r.sd.map((x,i)=>x?(raw.find(t=>norm(t)===x)||x):'');
+  const next=paint();
+  checkAlerts();
+  if(next>=0){const el=$('w'+next);if(el&&listening){const b=el.getBoundingClientRect();if(b.bottom>innerHeight-110||b.top<0)el.scrollIntoView({block:'center',behavior:'smooth'})}}
+  if(next<0&&words.length&&(listening||$('typed').value.trim())){finish()}})}
+
+// --- التنبيه الفوري عند الخطأ: يُطلق إذا ثبت الخطأ ربع ثانية حتى لا تُنبّه التخمينات المؤقتة
+function checkAlerts(){
+  if(!listening&&!$('typed').value.trim())return;
+  state.forEach((s,i)=>{
+    if((s==='bad'||s==='skip')&&!alerted.has(i)&&!pendingAlert.has(i)){
+      pendingAlert.set(i,setTimeout(()=>{pendingAlert.delete(i);if((state[i]==='bad'||state[i]==='skip')&&!alerted.has(i)){alerted.add(i);fire(i)}},i<lastEnd-1?0:120))}})}
+function fire(i){
+  const w=words[i],s=state[i];
+  if(beepOn&&actx){try{const t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();o.type='square';o.frequency.setValueAtTime(s==='bad'?440:330,t);o.frequency.setValueAtTime(s==='bad'?300:250,t+.09);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.18,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.2);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+.21)}catch(e){}}
+  try{navigator.vibrate&&navigator.vibrate(s==='bad'?[90,50,90]:120)}catch(e){}
+  const el=$('w'+i);if(el){el.classList.remove('alert');void el.offsetWidth;el.classList.add('alert')}
+  const tt=$('toast');tt.className='toast '+(s==='skip'?'skip ':'')+'show';
+  tt.innerHTML=(s==='bad'?`خطأ في آية ${num(w.a)}: الصواب <span class="q">${esc(w.t)}</span>`+(said[i]?` وليس «${esc(said[i])}»`:''):`نسيت كلمة في آية ${num(w.a)}: <span class="q">${esc(w.t)}</span>`);
+  document.body.classList.add('flash');clearTimeout(toastT);
+  toastT=setTimeout(()=>{tt.classList.remove('show');document.body.classList.remove('flash')},2600)}
+$('beep').setAttribute('aria-pressed',beepOn);
+$('strict').setAttribute('aria-pressed',strict);
+$('strict').addEventListener('click',()=>{strict=!strict;store.set('tasmee-strict',strict);$('strict').setAttribute('aria-pressed',strict);update()});
+$('beep').addEventListener('click',()=>{beepOn=!beepOn;store.set('tasmee-beep',beepOn);$('beep').setAttribute('aria-pressed',beepOn);ensureAudio()});
+function ensureAudio(){try{if(!actx){const A=window.AudioContext||window.webkitAudioContext;if(A)actx=new A()}if(actx&&actx.state==='suspended')actx.resume().catch(()=>{})}catch(e){}}
+$('typed').addEventListener('focus',ensureAudio);
+
+// --- النتيجة
+function finish(){
+  if(done)return;
+  if(listening&&dict){dict.stop().catch(()=>{})}
+  const reached=state.filter(s=>s!=='pend').length;if(!reached){return}done=true;
+  const ok=state.filter(s=>s==='ok').length,errs=[];
+  state.forEach((s,i)=>{if(s==='bad'||s==='skip')errs.push({a:words[i].a,t:words[i].t,s,d:said[i]})});
+  const pct=Math.round(ok/reached*100);
+  let h=`<h2>نتيجة التسميع</h2><div class="big"><strong>${num(pct)}٪</strong><span>${num(ok)} كلمة صحيحة من ${num(reached)} كلمة قرأتها${reached<words.length?` (باقي ${num(words.length-reached)} لم تصل إليها)`:''}</span></div>`;
+  h+=errs.length?`<table class="stack"><thead><tr><th>الآية</th><th>الصواب</th><th>ما سُمع</th></tr></thead><tbody>${errs.map(e=>`<tr><td>${num(e.a)}</td><td class="q">${esc(e.t)}</td><td>${e.s==='skip'?'سقطت':esc(e.d)}</td></tr>`).join('')}</tbody></table>`:'<p>ما شاء الله، تسميع بلا أخطاء.</p>';
+  $('res').innerHTML=h;$('res').hidden=false;
+  const hist=store.get('tasmee-hist',[]);const d=new Date();
+  hist.unshift({n:Q[sel.s][0],f:sel.f,t:sel.t,p:pct,e:errs.length,d:d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()});
+  store.set('tasmee-hist',hist.slice(0,10));showHist();
+  $('stat').textContent='انتهى التسميع. اضغط إعادة للمحاولة مرة أخرى'}
+function showHist(){const h=store.get('tasmee-hist',[]);$('histBox').hidden=!h.length;
+  $('hist').innerHTML=h.map(x=>`<li><span>سورة ${esc(x.n)} ${num(x.f)}–${num(x.t)} · ${num(x.e)} خطأ</span><span>${num(x.p)}٪ · ${esc(x.d)}</span></li>`).join('')}
+
+// --- الميكروفون
+function setMic(on){listening=on;$('mic').classList.toggle('on',on);$('mic').setAttribute('aria-label',on?'إيقاف':'ابدأ التسميع')}
+$('mic').addEventListener('click',()=>{
+  ensureAudio();
+  if(!dict)return;
+  if(listening){dict.stop().then(()=>finish()).catch(()=>{});return}
+  if(state.indexOf('pend')<0)resetRun();
+  $('res').hidden=true;done=false;
+  dict.start().catch(e=>{
+    const c=e&&e.code;
+    if(c==='unavailable'&&useLang){useLang=false;$('stat').textContent='اضغط الميكروفون مرة أخرى';$('live').textContent='(سيتم استخدام لغة المتصفح)';return}
+    $('live').textContent='رمز الخطأ: '+(c||'unknown');
+    $('stat').textContent=c==='not_granted'?'تم رفض إذن الميكروفون. تقدر تكتب بدل الصوت بالأسفل':c==='unavailable'?'التعرّف على الصوت بالعربية غير متاح لحسابك هنا':c==='rate_limited'?'الميكروفون مشغول، جرّب بعد لحظات':c==='dismissed'?'اضغط الميكروفون مرة أخرى للسماح':'حصلت مشكلة في الميكروفون، جرّب تاني'})});
+$('typed').addEventListener('input',update);
+$('hide').addEventListener('click',()=>{hidden=!hidden;store.set('tasmee-hide',hidden);$('hide').setAttribute('aria-pressed',hidden);const m=$('mushaf');if(m)m.classList.toggle('hid',hidden)});
+$('hide').setAttribute('aria-pressed',hidden);
+$('hint').addEventListener('click',()=>{const n=state.indexOf('pend');if(n>=0){hints.add(n);paint()}});
+$('reset').addEventListener('click',()=>{resetRun()});
+$('sura').addEventListener('change',()=>{sel={s:+$('sura').value,f:1,t:Math.min(10,Q[+$('sura').value][1].length)};build()});
+$('from').addEventListener('change',()=>{sel.f=+$('from').value;if(sel.t<sel.f)sel.t=sel.f;build()});
+$('to').addEventListener('change',()=>{sel.t=+$('to').value;build()});
+
+// --- تحميل المصحف مع شريط تقدّم
+(async()=>{
+  try{const r=await fetch('quran.json');const rd=r.body.getReader();const parts=[];let got=0;
+    for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;const p=$('prog');if(p)p.textContent=num(Math.round(got/1024))+' ك.ب'}
+    const buf=new Uint8Array(got);let o=0;for(const p of parts){buf.set(p,o);o+=p.length}
+    Q=JSON.parse(new TextDecoder().decode(buf));
+  }catch(e){$('mushaf').textContent='تعذّر تحميل نص المصحف. أعد تحميل الصفحة.';return}
+  $('sura').innerHTML=Q.map((s,i)=>`<option value="${i}">${num(i+1)}. ${esc(s[0])} (${num(s[1].length)} آية)</option>`).join('');
+  if(!Q[sel.s])sel={s:0,f:1,t:7};
+  $('sura').value=sel.s;$('sura').disabled=false;build();showHist()})();
+
+// --- محرك التعرّف على الصوت: إضافة أندرويد الأصلية داخل التطبيق، أو التعرّف المدمج في المتصفح
+function makeEngine(){
+  const H={p:[],f:[],s:[]};let want=false,cur='idle',timer=0;
+  const emit=(k,v)=>H[k].forEach(h=>{try{h(v)}catch(e){}});
+  const setS=(st,reason)=>{cur=st;emit('s',reason?{state:st,reason}:{state:st})};
+  const api={onPartial:h=>{H.p.push(h)},onFinal:h=>{H.f.push(h)},onState:h=>{H.s.push(h)},active:()=>cur!=='idle'};
+  const C=window.Capacitor;
+  if(C&&C.isNativePlatform&&C.isNativePlatform()&&C.registerPlugin){
+    const SR=C.registerPlugin('SpeechRecognition');let last='';
+    const commit=()=>{if(last){emit('f',{text:' '+last});last='';emit('p',{text:''})}};
+    const go=()=>{SR.start({language:'ar-SA',partialResults:true,popup:false,maxResults:1}).catch(()=>sched())};
+    const sched=()=>{if(timer)return;timer=setTimeout(()=>{timer=0;commit();if(want)go();else if(cur!=='idle')setS('idle','stopped')},350)};
+    SR.addListener('partialResults',d=>{const t=d&&d.matches&&d.matches[0];if(t){last=t;emit('p',{text:t})}});
+    SR.addListener('listeningState',d=>{if(d.status==='started'){if(cur!=='listening')setS('listening')}else sched()});
+    api.start=async()=>{want=true;setS('starting');let p={};try{p=await SR.requestPermissions()}catch(e){}
+      if(p.speechRecognition!=='granted'){want=false;setS('idle','not_granted');throw{code:'not_granted'}}
+      go()};
+    api.stop=async()=>{want=false;try{await SR.stop()}catch(e){}await new Promise(r=>setTimeout(r,400));commit();if(cur!=='idle')setS('idle','stopped')};
+    return api}
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!R)return null;
+  let rec=null;
+  const go=()=>{let interim='',gotFinal=false;rec=new R();rec.lang='ar-SA';rec.continuous=false;rec.interimResults=true;rec.maxAlternatives=1;
+    rec.onstart=()=>{if(cur!=='listening')setS('listening')};
+    rec.onresult=e=>{interim='';for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal){gotFinal=true;emit('f',{text:' '+t})}else interim+=t}emit('p',{text:interim})};
+    rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){want=false;setS('idle','not_granted')}};
+    rec.onend=()=>{if(!gotFinal&&interim)emit('f',{text:' '+interim});emit('p',{text:''});if(want)setTimeout(()=>{if(want)try{go()}catch(x){}},80);else if(cur!=='idle')setS('idle','stopped')};
+    rec.start()};
+  api.start=()=>{want=true;setS('starting');try{go();return Promise.resolve()}catch(e){want=false;setS('idle','upstream_error');return Promise.reject({code:'upstream_error'})}};
+  api.stop=()=>{want=false;try{rec&&rec.stop()}catch(e){}return new Promise(r=>setTimeout(r,400))};
+  return api}
+
+(async()=>{
+  dict=makeEngine();
+  if(!dict){dict=null;$('stat').textContent='جهازك لا يدعم التعرّف على الصوت';$('live').textContent='استخدم Chrome أو نزّل تطبيق أندرويد، أو اكتب بالأسفل';$('typeBox').open=true;return}
+  $('mic').disabled=false;if(Q)$('stat').textContent='اضغط الميكروفون وابدأ القراءة';
+  dict.onPartial(({text})=>{partial=text||'';$('live').textContent=(finalText.split(/\s+/).slice(-6).join(' ')+' '+partial).trim();update()});
+  dict.onFinal(({text})=>{finalText+=text;partial='';$('live').textContent=finalText.split(/\s+/).slice(-8).join(' ');update()});
+  dict.onState(({state:s,reason})=>{
+    if(s==='starting')$('stat').textContent='جارٍ فتح الميكروفون…';
+    if(s==='listening'){setMic(true);$('stat').textContent='أسمعك… اقرأ من حفظك'}
+    if(s==='finishing')$('stat').textContent='جارٍ إنهاء آخر كلمات…';
+    if(s==='idle'){setMic(false);if(reason&&!['stopped','viewer_stopped','hidden'].includes(reason))$('live').textContent='توقف: '+reason;if(reason==='hidden')$('stat').textContent='توقف الاستماع لأن الصفحة اختفت. اضغط للمتابعة';else if(reason==='viewer_stopped'){finish()}}})})();
+}
+</script>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:'&&!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())){navigator.serviceWorker.register('sw.js').catch(()=>{})}</script>
+</body>
+</html>
