@@ -1,4 +1,4 @@
-شname: Build app
+name: Build app
 
 on:
   push:
