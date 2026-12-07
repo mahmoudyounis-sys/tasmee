@@ -22,7 +22,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-            - name: Install and sync
+      - name: Install and sync
         run: |
           npm install --no-audit --no-fund
           [ -d android ] || npx cap add android
