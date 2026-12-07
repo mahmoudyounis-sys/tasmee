@@ -143,7 +143,7 @@ const AR='٠١٢٣٤٥٦٧٨٩',num=n=>String(n).replace(/\d/g,d=>AR[d]);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const MAXW=900;
-let strict=store.get('tasmee-strict',true),lastEnd=0,beepOn=store.get('tasmee-beep',true),actx=null,alerted=new Set(),pendingAlert=new Map(),toastT=0,useLang=true,done=false,Q=null,words=[],state=[],said=[],hints=new Set(),finalText='',partial='',dict=null,listening=false,hidden=store.get('tasmee-hide',true),sel=store.get('tasmee-sel',{s:0,f:1,t:7});
+let strict=store.get('tasmee-strict',true),lastEnd=0,beepOn=store.get('tasmee-beep2',!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())),actx=null,alerted=new Set(),pendingAlert=new Map(),toastT=0,useLang=true,done=false,Q=null,words=[],state=[],said=[],hints=new Set(),finalText='',partial='',dict=null,listening=false,hidden=store.get('tasmee-hide',true),sel=store.get('tasmee-sel',{s:0,f:1,t:7});
 
 // --- تطبيع النص للمقارنة: حذف التشكيل وعلامات الوقف وتوحيد الهمزات وحذف الألف لأن الرسم العثماني يكتبها بشكل مختلف
 function norm(w){return w.replace(/وٰ/g,'').replace(/[ۦۧ]/g,'ي').replace(/[ؐ-ًؚ-ٰٟۖ-ۭـ]/g,'').replace(/[ٱأإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/ء/g,'').replace(/(?!^)ا/g,'').replace(/[^ء-ي]/g,'')}
@@ -197,7 +197,7 @@ function build(){
   $('note').textContent=note;store.set('tasmee-sel',sel);
   resetRun()}
 function resetRun(){
-  if(listening&&dict)dict.stop().catch(()=>{});
+  if(dict&&(listening||(dict.active&&dict.active()))){dict.stop().catch(()=>{});setMic(false)}
   alerted=new Set();pendingAlert.forEach(t=>clearTimeout(t));pendingAlert=new Map();done=false;finalText='';partial='';hints=new Set();$('typed').value='';$('res').hidden=true;$('live').textContent='';
   state=words.map(()=>'pend');said=words.map(()=>'');paint();
   $('stat').textContent=dict?'اضغط الميكروفون وابدأ القراءة':(dict===null?'الميكروفون غير متاح هنا':'جارٍ تجهيز الميكروفون…')}
@@ -230,7 +230,7 @@ function checkAlerts(){
 function fire(i){
   const w=words[i],s=state[i];
   if(beepOn&&actx){try{const t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();o.type='square';o.frequency.setValueAtTime(s==='bad'?440:330,t);o.frequency.setValueAtTime(s==='bad'?300:250,t+.09);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.18,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.2);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+.21)}catch(e){}}
-  try{navigator.vibrate&&navigator.vibrate(s==='bad'?[90,50,90]:120)}catch(e){}
+  try{const C=window.Capacitor;if(C&&C.isNativePlatform&&C.isNativePlatform()&&C.registerPlugin){(window.__hap||(window.__hap=C.registerPlugin('Haptics'))).vibrate({duration:s==='bad'?250:150}).catch(()=>{})}else if(navigator.vibrate)navigator.vibrate(s==='bad'?[90,50,90]:120)}catch(e){}
   const el=$('w'+i);if(el){el.classList.remove('alert');void el.offsetWidth;el.classList.add('alert')}
   const tt=$('toast');tt.className='toast '+(s==='skip'?'skip ':'')+'show';
   tt.innerHTML=(s==='bad'?`خطأ في آية ${num(w.a)}: الصواب <span class="q">${esc(w.t)}</span>`+(said[i]?` وليس «${esc(said[i])}»`:''):`نسيت كلمة في آية ${num(w.a)}: <span class="q">${esc(w.t)}</span>`);
@@ -239,7 +239,7 @@ function fire(i){
 $('beep').setAttribute('aria-pressed',beepOn);
 $('strict').setAttribute('aria-pressed',strict);
 $('strict').addEventListener('click',()=>{strict=!strict;store.set('tasmee-strict',strict);$('strict').setAttribute('aria-pressed',strict);update()});
-$('beep').addEventListener('click',()=>{beepOn=!beepOn;store.set('tasmee-beep',beepOn);$('beep').setAttribute('aria-pressed',beepOn);ensureAudio()});
+$('beep').addEventListener('click',()=>{beepOn=!beepOn;store.set('tasmee-beep2',beepOn);$('beep').setAttribute('aria-pressed',beepOn);ensureAudio()});
 function ensureAudio(){try{if(!actx){const A=window.AudioContext||window.webkitAudioContext;if(A)actx=new A()}if(actx&&actx.state==='suspended')actx.resume().catch(()=>{})}catch(e){}}
 $('typed').addEventListener('focus',ensureAudio);
 
@@ -304,16 +304,19 @@ function makeEngine(){
   if(C&&C.isNativePlatform&&C.isNativePlatform()){
     const reg=C.registerPlugin||(window.capacitorExports&&window.capacitorExports.registerPlugin);
     if(!reg)return null;
-    const SR=reg('SpeechRecognition');let last='';
-    const commit=()=>{if(last){emit('f',{text:' '+last});last='';emit('p',{text:''})}};
+    const SR=reg('SpeechRecognition');let last='',done1='';
+    const commit=()=>{if(last){emit('f',{text:' '+last});done1=last;last='';emit('p',{text:''})}};
     const go=()=>{SR.start({language:'ar-SA',partialResults:true,popup:false,maxResults:1}).catch(e=>{const m=String(e&&e.message||'');if(/permission/i.test(m)){want=false;setS('idle','not_granted');$('live').textContent='الميكروفون: '+m;return}sched()})};
     const sched=()=>{if(timer)return;timer=setTimeout(()=>{timer=0;commit();if(want)go();else if(cur!=='idle')setS('idle','stopped')},350)};
-    SR.addListener('partialResults',d=>{const t=d&&d.matches&&d.matches[0];if(t){last=t;emit('p',{text:t})}});
+    SR.addListener('partialResults',d=>{const t=d&&d.matches&&d.matches[0];if(t&&!(t===done1&&!last)){last=t;emit('p',{text:t})}});
     SR.addListener('listeningState',d=>{if(d.status==='started'){if(cur!=='listening')setS('listening')}else sched()});
+    // الإضافة لا ترسل أي حدث عند أخطاء الصمت أو الانقطاع، فنراقب حالتها كل ثانية ونعيد التشغيل
+    let dog=0,busy=false;
+    const watch=()=>{clearInterval(dog);dog=setInterval(async()=>{if(!want||timer||busy)return;busy=true;try{const r=await Promise.race([SR.isListening(),new Promise(x=>setTimeout(()=>x({listening:true}),1500))]);if(want&&!timer&&r&&r.listening===false)sched()}catch(e){}busy=false},1000)};
     api.start=async()=>{want=true;setS('starting');let p={};try{p=await SR.checkPermissions();if(p.speechRecognition!=='granted')p=await SR.requestPermissions()}catch(e){want=false;setS('idle','upstream_error');throw{code:'error: '+(e&&e.message||e)}}
       if(p.speechRecognition!=='granted'){want=false;setS('idle','not_granted');throw{code:'not_granted ('+JSON.stringify(p)+')'}}
-      go()};
-    api.stop=async()=>{want=false;try{await SR.stop()}catch(e){}await new Promise(r=>setTimeout(r,400));commit();if(cur!=='idle')setS('idle','stopped')};
+      go();watch();if(cur!=='listening')setS('listening')};
+    api.stop=async()=>{want=false;clearInterval(dog);try{SR.stop().catch(()=>{})}catch(e){}await new Promise(r=>setTimeout(r,400));commit();if(cur!=='idle')setS('idle','stopped')};
     return api}
   const R=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!R)return null;
